@@ -7,10 +7,13 @@
   "scripts": {
     "cli:parse": "node ./src/cli/parse-log.js",
     "db:seed": "node ./src/cli/seed-db.js --db ./skimmer.db --file ../out_enriched.json",
+    "db:query": "node ./src/cli/query-aggregates.js --db ./skimmer.db --csv --limit 50",
+    "dev:dash": "node ./src/server/dashboard.js",
     "test": "node ./tests/run-tests.js"
   },
   "dependencies": {
-    "better-sqlite3": "^9.4.1"
+    "better-sqlite3": "^9.4.3",
+    "express": "^4.18.2"
   },
   "devDependencies": {}
 }

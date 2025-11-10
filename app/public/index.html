@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SkimmerStatz — Dashboard</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" />
+  <style>
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 0; background: #0f172a; color: #e2e8f0; }
+    header { padding: 16px; border-bottom: 1px solid #334155; }
+    main { padding: 16px; }
+    .controls { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; align-items: end; margin-bottom: 16px; }
+    label { font-size: 12px; color: #94a3b8; }
+    input, select, button { width: 100%; padding: 8px; border-radius: 6px; border: 1px solid #475569; background: #111827; color: #e2e8f0; }
+    button { background: #2563eb; border: none; cursor: pointer; }
+    button:hover { background: #1d4ed8; }
+    .kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .card { background: #0b1220; border: 1px solid #1f2937; border-radius: 10px; padding: 12px; }
+    .card h3 { margin: 0 0 6px; font-size: 12px; color: #94a3b8; }
+    .card .value { font-size: 18px; font-weight: 600; }
+    .chart-wrap { background: #0b1220; border: 1px solid #1f2937; border-radius: 10px; padding: 12px; }
+    footer { padding: 16px; color: #64748b; }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-chart-matrix"></script>
+</head>
+<body>
+  <header>
+    <h1>SkimmerStatz — Dashboard</h1>
+    <p style="color:#94a3b8">Visualisation des KPIs et tendances (aggregates_window)</p>
+  </header>
+  <main>
+    <section class="controls">
+      <div>
+        <label for="window">Fenêtre (min)</label>
+        <select id="window">
+          <option value="5">5</option>
+          <option value="15" selected>15</option>
+          <option value="30">30</option>
+          <option value="60">60</option>
+        </select>
+      </div>
+      <div>
+        <label for="band">Bande (MHz)</label>
+        <select id="band">
+          <option value="">Toutes</option>
+          <option>3.5</option>
+          <option>7</option>
+          <option>10.1</option>
+          <option>14</option>
+          <option>21</option>
+          <option>28</option>
+        </select>
+      </div>
+      <div>
+        <label for="region">Région</label>
+        <select id="region">
+          <option value="">Toutes</option>
+          <option>EU</option>
+          <option>NonEU</option>
+          <option>Asia</option>
+        </select>
+      </div>
+      <div>
+        <label for="metric">Métrique</label>
+        <select id="metric">
+          <option value="opening_score" selected>Opening score</option>
+          <option value="count">Spots</option>
+          <option value="snr_p90">SNR p90</option>
+          <option value="distance_p90">Distance p90</option>
+        </select>
+      </div>
+      <div>
+        <label for="groupby">Séries multiples</label>
+        <select id="groupby">
+          <option value="none" selected>—</option>
+          <option value="band_mhz">Par bande</option>
+          <option value="region">Par région</option>
+        </select>
+      </div>
+      <div>
+        <label for="heat_metric">Métrique heatmap</label>
+        <select id="heat_metric">
+          <option value="count" selected>Spots</option>
+          <option value="uniques">Uniques</option>
+          <option value="opening_score">Opening score</option>
+        </select>
+      </div>
+      <div>
+        <label for="from">De (UTC)</label>
+        <input id="from" placeholder="2025-11-10T15:00:00Z" />
+      </div>
+      <div>
+        <label for="to">À (UTC)</label>
+        <input id="to" placeholder="2025-11-10T16:00:00Z" />
+      </div>
+      <div>
+        <button id="refresh">Actualiser</button>
+      </div>
+    </section>
+
+    <section class="kpis">
+      <div class="card"><h3>Total fenêtres</h3><div class="value" id="k_total_rows">—</div></div>
+      <div class="card"><h3>Total spots</h3><div class="value" id="k_total_count">—</div></div>
+      <div class="card"><h3>Total uniques</h3><div class="value" id="k_total_uniques">—</div></div>
+      <div class="card"><h3>SNR p90 (moy.)</h3><div class="value" id="k_snr_p90_avg">—</div></div>
+      <div class="card"><h3>Distance p90 (moy.)</h3><div class="value" id="k_distance_p90_avg">—</div></div>
+      <div class="card"><h3>Opening score (max)</h3><div class="value" id="k_opening_score_max">—</div></div>
+    </section>
+
+    <section class="chart-wrap">
+      <canvas id="chart" height="120"></canvas>
+    </section>
+
+    <section class="chart-wrap">
+      <h2 style="font-size:14px;color:#94a3b8;margin:0 0 8px">Heatmap par bande</h2>
+      <canvas id="heatmap" height="140"></canvas>
+    </section>
+
+  </main>
+  <footer>
+    <small>Source: table SQLite <code>aggregates_window</code> — Filtres via query params</small>
+  </footer>
+
+<script>
+function isoNowMinus(hours) {
+  const d = new Date(Date.now() - hours*3600*1000);
+  return d.toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
+
+const el = {
+  window: document.getElementById('window'),
+  band: document.getElementById('band'),
+  region: document.getElementById('region'),
+  metric: document.getElementById('metric'),
+  groupby: document.getElementById('groupby'),
+  heat_metric: document.getElementById('heat_metric'),
+  from: document.getElementById('from'),
+  to: document.getElementById('to'),
+  refresh: document.getElementById('refresh'),
+  k_total_rows: document.getElementById('k_total_rows'),
+  k_total_count: document.getElementById('k_total_count'),
+  k_total_uniques: document.getElementById('k_total_uniques'),
+  k_snr_p90_avg: document.getElementById('k_snr_p90_avg'),
+  k_distance_p90_avg: document.getElementById('k_distance_p90_avg'),
+  k_opening_score_max: document.getElementById('k_opening_score_max'),
+};
+
+// Defaults: last 2 hours
+el.from.value = isoNowMinus(2);
+el.to.value = isoNowMinus(0);
+
+let chart;
+let heatmapChart;
+
+function fmt(n, digits = 1) {
+  if (typeof n !== 'number' || !isFinite(n)) return '—';
+  return Number(n).toFixed(digits);
+}
+
+function buildParams() {
+  const params = new URLSearchParams();
+  params.set('window', el.window.value);
+  if (el.band.value) params.set('band_mhz', el.band.value);
+  if (el.region.value) params.set('region', el.region.value);
+  if (el.from.value) params.set('from', el.from.value);
+  if (el.to.value) params.set('to', el.to.value);
+  params.set('limit', 500);
+  return params;
+}
+
+async function fetchKpis(params) {
+  const r = await fetch('/api/kpis?' + params.toString());
+  return r.json();
+}
+
+async function fetchAggregates(params) {
+  const r = await fetch('/api/aggregates?' + params.toString());
+  return r.json();
+}
+
+function renderKpis(k) {
+  el.k_total_rows.textContent = k.total_rows;
+  el.k_total_count.textContent = k.total_count;
+  el.k_total_uniques.textContent = k.total_uniques;
+  el.k_snr_p90_avg.textContent = fmt(k.snr_p90_avg, 2);
+  el.k_distance_p90_avg.textContent = fmt(k.distance_p90_avg, 1);
+  el.k_opening_score_max.textContent = fmt(k.opening_score_max, 2);
+}
+
+function renderChart(rows) {
+  const metric = el.metric.value;
+  const groupBy = el.groupby.value;
+  const labels = [...new Set(rows.map(r => r.window_start_utc))].sort();
+  const palette = ['#60a5fa','#34d399','#fbbf24','#f472b6','#c084fc','#f87171','#22d3ee','#a3e635','#fb7185','#93c5fd'];
+  const datasets = [];
+
+  if (groupBy === 'none') {
+    const dataMap = new Map(rows.map(r => [r.window_start_utc, Number(r[metric] || 0)]));
+    const data = labels.map(l => dataMap.get(l) ?? null);
+    datasets.push({ label: metric, data, borderColor: palette[0], backgroundColor: palette[0], tension: 0.25 });
+  } else {
+    const keyFn = groupBy === 'band_mhz' ? (r) => String(r.band_mhz) : (r) => String(r.region || 'n/a');
+    const groups = new Map();
+    for (const r of rows) {
+      const k = keyFn(r);
+      if (!groups.has(k)) groups.set(k, new Map());
+      groups.get(k).set(r.window_start_utc, Number(r[metric] || 0));
+    }
+    let i = 0;
+    for (const [k, map] of groups.entries()) {
+      const color = palette[i++ % palette.length];
+      const data = labels.map(l => map.get(l) ?? null);
+      datasets.push({ label: k, data, borderColor: color, backgroundColor: color, tension: 0.25 });
+    }
+  }
+
+  const cfg = {
+    type: 'line',
+    data: { labels, datasets },
+    options: {
+      responsive: true,
+      interaction: { mode: 'index', intersect: false },
+      scales: {
+        x: { grid: { color: '#1f2937' }, ticks: { color: '#94a3b8' } },
+        y: { grid: { color: '#1f2937' }, ticks: { color: '#94a3b8' } }
+      },
+      plugins: {
+        legend: { labels: { color: '#e2e8f0' } }
+      }
+    }
+  };
+  if (chart) chart.destroy();
+  chart = new Chart(document.getElementById('chart'), cfg);
+}
+
+function renderHeatmap(rows) {
+  const metric = el.heat_metric.value;
+  const times = [...new Set(rows.map(r => r.window_start_utc))].sort();
+  const bands = [...new Set(rows.map(r => String(r.band_mhz)))].sort((a,b)=>parseFloat(a)-parseFloat(b));
+  const map = new Map();
+  let min = Infinity, max = -Infinity;
+  for (const t of times) {
+    map.set(t, new Map());
+  }
+  for (const r of rows) {
+    const t = r.window_start_utc;
+    const b = String(r.band_mhz);
+    const v = Number(r[metric] || 0);
+    map.get(t).set(b, v);
+    if (isFinite(v)) { min = Math.min(min, v); max = Math.max(max, v); }
+  }
+  if (!isFinite(min) || !isFinite(max)) { min = 0; max = 1; }
+
+  const data = [];
+  for (const t of times) {
+    const row = map.get(t);
+    for (const b of bands) {
+      const v = row.get(b) ?? 0;
+      data.push({ x: t, y: b, v });
+    }
+  }
+
+  function heatColor(v) {
+    const ratio = max > min ? (v - min) / (max - min) : 0;
+    const h = (1 - ratio) * 210 + ratio * 0; // blue->red
+    const s = 85;
+    const l = 50;
+    return `hsl(${h}, ${s}%, ${l}%)`;
+  }
+
+  const cfg = {
+    type: 'matrix',
+    data: {
+      datasets: [{
+        label: 'Spots par bande',
+        data,
+        backgroundColor: ctx => heatColor(ctx.raw.v),
+        borderWidth: 0,
+        width: ({chart}) => {
+          const ca = chart.chartArea; if (!ca) return 20; return (ca.right - ca.left) / times.length; },
+        height: ({chart}) => {
+          const ca = chart.chartArea; if (!ca) return 20; return (ca.bottom - ca.top) / bands.length; }
+      }]
+    },
+    options: {
+      maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: '#e2e8f0' } } },
+      scales: {
+        x: { type: 'category', labels: times, grid: { color: '#1f2937' }, ticks: { color: '#94a3b8' } },
+        y: { type: 'category', labels: bands, grid: { color: '#1f2937' }, ticks: { color: '#94a3b8' } }
+      }
+    }
+  };
+  if (heatmapChart) heatmapChart.destroy();
+  heatmapChart = new Chart(document.getElementById('heatmap'), cfg);
+}
+
+async function refresh() {
+  const params = buildParams();
+  const [kpis, aggs] = await Promise.all([fetchKpis(params), fetchAggregates(params)]);
+  if (kpis && !kpis.error) renderKpis(kpis);
+  if (aggs && aggs.rows) {
+    renderChart(aggs.rows);
+    renderHeatmap(aggs.rows);
+  }
+}
+
+el.refresh.addEventListener('click', refresh);
+
+// Auto load
+refresh();
+</script>
+</body>
+</html>

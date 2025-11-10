@@ -18,7 +18,6 @@ function matchPrefix(call) {
   for (const key of prefixKeys) {
     if (clean.startsWith(key)) return key;
   }
-  // fallback: premier caractère lettre si disponible
   const m = clean.match(/^[A-Z]+/);
   return m ? m[0] : null;
 }
@@ -43,6 +42,20 @@ function assignRegion(dxccInfo) {
   return continent === 'EU' ? 'EU' : 'Unknown';
 }
 
+function getQthOverride() {
+  const loc = process.env.QTH_LOCATOR;
+  const latStr = process.env.QTH_LAT;
+  const lonStr = process.env.QTH_LON;
+  let lat = latStr != null ? Number(latStr) : null;
+  let lon = lonStr != null ? Number(lonStr) : null;
+  if (loc) {
+    const pos = maidenheadToLatLon(loc);
+    if (pos) return { lat: pos.lat, lon: pos.lon };
+  }
+  if (Number.isFinite(lat) && Number.isFinite(lon)) return { lat, lon };
+  return null;
+}
+
 export function enrichSpot(spot) {
   const info = resolveDxcc(spot.dx_call);
   const { lat: dxLat, lon: dxLon } = info;
@@ -50,7 +63,9 @@ export function enrichSpot(spot) {
   const qthCfg = settings.qth || {};
   let qthLat = qthCfg.lat ?? null;
   let qthLon = qthCfg.lon ?? null;
-  if (qthCfg.locator) {
+  const override = getQthOverride();
+  if (override) { qthLat = override.lat; qthLon = override.lon; }
+  else if (qthCfg.locator) {
     const pos = maidenheadToLatLon(qthCfg.locator);
     if (pos) { qthLat = pos.lat; qthLon = pos.lon; }
   }

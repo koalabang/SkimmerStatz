@@ -6,7 +6,7 @@ import { parseLine } from './parser.js';
 import { enrichSpot } from '../back/enrich.js';
 
 function parseArgs(argv) {
-  const args = { file: null, sample: null, json: false, enrich: false, stats: false, dedupe: false, by: null, filter: null };
+  const args = { file: null, sample: null, json: false, enrich: false, stats: false, dedupe: false, by: null, filter: null, qthLocator: null, qthLat: null, qthLon: null };
   for (let i = 2; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--file') args.file = argv[++i];
@@ -17,6 +17,9 @@ function parseArgs(argv) {
     else if (a === '--dedupe') args.dedupe = true;
     else if (a === '--by') args.by = argv[++i]?.split(',').map(s => s.trim()).filter(Boolean) || null;
     else if (a === '--filter') args.filter = argv[++i] || null;
+    else if (a === '--qth-locator') args.qthLocator = argv[++i] || null;
+    else if (a === '--qth-lat') args.qthLat = argv[++i] || null;
+    else if (a === '--qth-lon') args.qthLon = argv[++i] || null;
   }
   return args;
 }
@@ -96,7 +99,7 @@ function groupStats(spots, byKeys) {
 async function run() {
   const args = parseArgs(process.argv);
   if (!args.file) {
-    console.error('Usage: parse-log --file <path> [--sample N] [--json] [--enrich] [--stats] [--dedupe] [--by band,continent] [--filter k=v,k2=v2]');
+    console.error('Usage: parse-log --file <path> [--sample N] [--json] [--enrich] [--stats] [--dedupe] [--by band,continent] [--filter k=v,k2=v2] [--qth-locator LOC] [--qth-lat LAT --qth-lon LON]');
     process.exit(1);
   }
   const filePath = path.resolve(process.cwd(), args.file);
@@ -104,6 +107,11 @@ async function run() {
     console.error(`File not found: ${filePath}`);
     process.exit(1);
   }
+
+  // Override QTH via env for enrichment
+  if (args.qthLocator) process.env.QTH_LOCATOR = args.qthLocator;
+  if (args.qthLat) process.env.QTH_LAT = args.qthLat;
+  if (args.qthLon) process.env.QTH_LON = args.qthLon;
 
   const rl = readline.createInterface({ input: fs.createReadStream(filePath), crlfDelay: Infinity });
   let parsed = 0;
