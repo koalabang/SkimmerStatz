@@ -1,0 +1,16 @@
+# macOS
+.DS_Store
+
+# Node modules
+app/node_modules/
+
+# Local database
+app/skimmer.db
+
+# Generated outputs / samples
+out.json
+out_enriched.json
+AggregatorLog.txt
+
+# Logs
+*.log

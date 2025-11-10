@@ -1,0 +1,16 @@
+{
+  "name": "skimmer-statz-app",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "CLI de parsing AggregatorLog pour Gate 1 (Skimmer/RBN)",
+  "scripts": {
+    "cli:parse": "node ./src/cli/parse-log.js",
+    "db:seed": "node ./src/cli/seed-db.js --db ./skimmer.db --file ../out_enriched.json",
+    "test": "node ./tests/run-tests.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^9.4.1"
+  },
+  "devDependencies": {}
+}

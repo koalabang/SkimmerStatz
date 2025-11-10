@@ -1,0 +1,12 @@
+{
+  "ranges": [
+    { "band_mhz": 3.5,  "khz_min": 3500,  "khz_max": 4000 },
+    { "band_mhz": 7,    "khz_min": 7000,  "khz_max": 7300 },
+    { "band_mhz": 10.1, "khz_min": 10100, "khz_max": 10150 },
+    { "band_mhz": 14,   "khz_min": 14000, "khz_max": 14350 },
+    { "band_mhz": 18.1, "khz_min": 18068, "khz_max": 18168 },
+    { "band_mhz": 21,   "khz_min": 21000, "khz_max": 21450 },
+    { "band_mhz": 24.9, "khz_min": 24890, "khz_max": 24990 },
+    { "band_mhz": 28,   "khz_min": 28000, "khz_max": 29700 }
+  ]
+}

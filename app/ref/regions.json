@@ -1,0 +1,9 @@
+{
+  "rules": [
+    { "name": "USA", "dxcc": ["K", "KL", "KH6", "KH7K"] },
+    { "name": "Indonesia", "dxcc": ["YB", "YE"] },
+    { "name": "Australia", "dxcc": ["VK"] },
+    { "name": "Asia", "continent": "AS" },
+    { "name": "NonEU", "continent_not": "EU" }
+  ]
+}
